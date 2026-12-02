@@ -1,8 +1,8 @@
 import { db } from "../firebase/config.js";
-import { getItems, getItemById, createItem, deleteItem } from "./crudService.js";
+import { getItems, getItemById, createItem, updateItem, deleteItem } from "./crudService.js";
 import { COLECCIONES } from "../utils/constants.js";
 import {
-    collection, getDocs, limit, query, where
+    collection, doc, getDocFromServer, getDocs, limit, query, where
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const PRODUCTOS_CACHE_KEY = "bonanza_productos_cache";
@@ -70,10 +70,20 @@ export const obtenerProductoPorId = async (id) => {
     const producto = await getItemById(COLECCIONES.PRODUCTOS, id);
     return producto ? normalizarProducto(producto) : null;
 };
+
+export const obtenerProductosPorIds = async (ids) => Promise.all(ids.map(async id => {
+    const snapshot = await getDocFromServer(doc(db, COLECCIONES.PRODUCTOS, id));
+    return snapshot.exists() ? normalizarProducto(snapshot.data(), snapshot.id) : null;
+}));
+
 export const crearProducto = async (data) => {
     const id = await createItem(COLECCIONES.PRODUCTOS, data);
     invalidarCacheProductos();
     return id;
+};
+export const actualizarProducto = async (id, data) => {
+    await updateItem(COLECCIONES.PRODUCTOS, id, data);
+    invalidarCacheProductos();
 };
 export const eliminarProducto = async (id) => {
     await deleteItem(COLECCIONES.PRODUCTOS, id);

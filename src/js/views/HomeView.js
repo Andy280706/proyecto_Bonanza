@@ -1,5 +1,4 @@
 import { obtenerProductosDestacados } from "../services/productService.js";
-import { crearContacto } from "../services/contactService.js";
 import { ProductGrid } from "../components/ProductGrid.js";
 import { cartService } from "../services/cartService.js";
 import { mostrarToast } from "../utils/mostrarToast.js";
@@ -29,36 +28,9 @@ export async function HomeView() {
                 </div>
             </section>
 
-            <!-- Sección de Contacto Integrada -->
-            <section class="pt-4 border-top">
-                <div class="row justify-content-center">
-                    <div class="col-md-6">
-                        <div class="card shadow border-0 p-4">
-                            <h4 class="text-center text-success fw-bold mb-3">📩 Déjanos tu Consulta o Pedido</h4>
-                            <div id="contactoFeedback" aria-live="polite"></div>
-                            <form id="formContacto">
-                                <div class="mb-3">
-                                    <label for="contactoNombre" class="form-label fw-bold">Nombre</label>
-                                    <input type="text" id="contactoNombre" class="form-control" placeholder="Tu nombre completo" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="contactoCorreo" class="form-label fw-bold">Correo Electrónico</label>
-                                    <input type="email" id="contactoCorreo" class="form-control" placeholder="nombre@correo.com" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="contactoMensaje" class="form-label fw-bold">Mensaje</label>
-                                    <textarea id="contactoMensaje" class="form-control" rows="3" placeholder="¿Qué productos deseas solicitar?" required></textarea>
-                                </div>
-                                <button type="submit" class="btn btn-success w-100 fw-bold">Enviar Mensaje</button>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            </section>
         </main>
     `;
 
-    // Asignar el evento al formulario de contacto
     setTimeout(() => {
         const productosDestacados = document.getElementById("productosDestacados");
         if (productosDestacados) {
@@ -79,26 +51,6 @@ export async function HomeView() {
             });
         }
 
-        const formContacto = document.getElementById("formContacto");
-        if (formContacto) {
-            formContacto.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                const feedback = document.getElementById("contactoFeedback");
-                try {
-                    await crearContacto({
-                        nombre: document.getElementById("contactoNombre").value.trim(),
-                        correo: document.getElementById("contactoCorreo").value.trim(),
-                        mensaje: document.getElementById("contactoMensaje").value.trim(),
-                        fecha: new Date().toLocaleDateString("es-PE")
-                    });
-                    formContacto.reset();
-                    if (feedback) feedback.innerHTML = '<div class="alert alert-success">¡Gracias por escribirnos! Tu mensaje ha sido enviado.</div>';
-                } catch (error) {
-                    console.error("No se pudo enviar el mensaje:", error);
-                    if (feedback) feedback.innerHTML = '<div class="alert alert-danger">No se pudo enviar el mensaje. Inténtalo nuevamente.</div>';
-                }
-            });
-        }
     }, 0);
 
     return html;

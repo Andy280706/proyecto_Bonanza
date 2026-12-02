@@ -9,6 +9,17 @@ const emailInput = document.getElementById("email");
 const passwordInput = document.getElementById("password");
 const confirmarInput = document.getElementById("confirmar");
 
+document.querySelectorAll(".toggle-password").forEach(button => {
+  button.addEventListener("click", () => {
+    const input = document.getElementById(button.getAttribute("aria-controls"));
+    const visible = input.type === "password";
+    input.type = visible ? "text" : "password";
+    button.setAttribute("aria-pressed", String(visible));
+    button.setAttribute("aria-label", visible ? "Ocultar contraseña" : "Mostrar contraseña");
+    button.querySelector("i").className = visible ? "bi bi-eye-slash" : "bi bi-eye";
+  });
+});
+
 function mensajeErrorRegistro(error) {
   const mensajes = {
     "auth/invalid-email": "El correo electrónico no tiene un formato válido.",
@@ -18,7 +29,7 @@ function mensajeErrorRegistro(error) {
     "auth/network-request-failed": "No se pudo conectar. Comprueba tu conexión."
   };
 
-  return mensajes[error.code] || error.message || "No se pudo crear la cuenta.";
+  return mensajes[error.code] || "No se pudo crear la cuenta. Inténtalo nuevamente.";
 }
 
 form.addEventListener("submit", async (e) => {

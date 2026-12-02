@@ -31,11 +31,6 @@
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link" id="msg-tab" data-bs-toggle="tab" data-bs-target="#msg-panel" type="button" role="tab">
-                    📩 Mensajes de Clientes
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
                 <button class="nav-link" id="pedidos-tab" data-bs-toggle="tab" data-bs-target="#pedidos-panel" type="button" role="tab">
                     📊 Reporte de ventas
                 </button>
@@ -107,82 +102,94 @@
                                 <label for="prodImagen" class="form-label fw-bold">Dirección de Imagen</label>
                                 <input type="text" id="prodImagen" class="form-control" placeholder="https://...">
                             </div>
-                            <button type="submit" class="btn btn-success w-100">Guardar Producto</button>
+                            <div class="mb-3">
+                                <label for="prodDescripcion" class="form-label fw-bold">Descripción</label>
+                                <textarea id="prodDescripcion" class="form-control" rows="3" placeholder="Describe el producto"></textarea>
+                            </div>
+                            <input type="hidden" id="prodId">
+                            <button type="submit" id="btnGuardarProducto" class="btn btn-success w-100">Guardar Producto</button>
+                            <button type="button" id="btnCancelarEdicionProducto" class="btn btn-outline-secondary w-100 mt-2 d-none">Cancelar edición</button>
                         </form>
                     </div>
                     <div class="col-md-8">
                         <div class="card shadow-sm border-0">
-                            <div class="card-body p-0">
-                                <table class="table table-hover align-middle mb-0">
+                            <div class="card-body">
+                                <div class="row g-2 mb-3">
+                                    <div class="col-sm-7">
+                                        <label class="visually-hidden" for="buscarProductosAdmin">Buscar productos</label>
+                                        <input type="search" class="form-control" id="buscarProductosAdmin" placeholder="Buscar por nombre..." autocomplete="off">
+                                    </div>
+                                    <div class="col-sm-5">
+                                        <label class="visually-hidden" for="filtroCategoriaProductos">Filtrar por categoría</label>
+                                        <select class="form-select" id="filtroCategoriaProductos">
+                                            <option value="">Todas las categorías</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="table-responsive">
+                                  <table class="table table-hover align-middle mb-0">
                                     <thead class="table-dark">
                                         <tr>
                                             <th>Imagen</th>
                                             <th>Producto</th>
-                                            <th>Categoría</th>
                                             <th>Precio</th>
                                             <th class="text-center">Acciones</th>
                                         </tr>
                                     </thead>
                                     <tbody id="tablaProductos">
-                                        <tr><td colspan="5" class="text-center py-3"><span class="spinner-border spinner-border-sm text-success" role="status"></span> Cargando productos...</td></tr>
+                                        <tr><td colspan="4" class="text-center py-3"><span class="spinner-border spinner-border-sm text-success" role="status"></span> Cargando productos...</td></tr>
                                     </tbody>
-                                </table>
+                                  </table>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- TAB 3: MENSAJES DE CLIENTES -->
-            <div class="tab-pane fade" id="msg-panel" role="tabpanel">
-                <div class="card shadow-sm border-0">
-                    <div class="card-body p-0">
-                        <table class="table table-hover align-middle mb-0">
-                            <thead class="table-dark">
-                                <tr>
-                                    <th>Fecha</th>
-                                    <th>Cliente</th>
-                                    <th>Correo</th>
-                                    <th>Mensaje</th>
-                                    <th class="text-center">Acciones</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tablaContactos">
-                                <tr><td colspan="5" class="text-center py-3"><span class="spinner-border spinner-border-sm text-success" role="status"></span> Cargando mensajes...</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <!-- TAB 4: PEDIDOS Y REPORTE -->
+            <!-- TAB 3: PEDIDOS Y REPORTE -->
             <div class="tab-pane fade" id="pedidos-panel" role="tabpanel">
                 <div class="row g-3 mb-4">
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <div class="card card-body border-0 shadow-sm h-100">
                             <span class="text-muted">Pedidos registrados</span>
                             <strong id="resumenPedidos" class="fs-3">0</strong>
                         </div>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <div class="card card-body border-0 shadow-sm h-100">
                             <span class="text-muted">Monto solicitado</span>
                             <strong id="resumenIngresos" class="fs-3 text-success">S/ 0.00</strong>
                         </div>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <div class="card card-body border-0 shadow-sm h-100">
                             <span class="text-muted">Pagos pendientes de coordinación</span>
                             <strong id="resumenPendientes" class="fs-3">0</strong>
                         </div>
                     </div>
+                    <div class="col-md-3">
+                        <div class="card card-body border-0 shadow-sm h-100">
+                            <span class="text-muted">Pedidos entregados</span>
+                            <strong id="resumenEntregados" class="fs-3">0</strong>
+                        </div>
+                    </div>
                 </div>
                 <div class="alert alert-info py-2">Los pedidos y montos son simulados; el pago se coordina directamente con el cliente.</div>
+                <div class="d-flex flex-wrap gap-2 mb-3" id="filtrosPedidos" aria-label="Filtrar pedidos">
+                    <button type="button" class="btn btn-sm btn-outline-dark active" data-filtro="Todos">Todos</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-filtro="Recibido">Recibidos</button>
+                    <button type="button" class="btn btn-sm btn-outline-warning" data-filtro="En preparación">En preparación</button>
+                    <button type="button" class="btn btn-sm btn-outline-info" data-filtro="Listo para recojo">Listos para recojo</button>
+                    <button type="button" class="btn btn-sm btn-outline-success" data-filtro="Entregado">Entregados</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-filtro="Cancelado">Cancelados</button>
+                </div>
                 <div class="card shadow-sm border-0">
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0">
                             <thead class="table-dark">
                                 <tr>
+                                    <th>Código</th>
                                     <th>Fecha</th>
                                     <th>Cliente</th>
                                     <th>Entrega</th>

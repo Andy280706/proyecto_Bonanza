@@ -1,7 +1,9 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+
     function signedIn() {
       return request.auth != null;
     }
@@ -11,15 +13,203 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol == "admin";
     }
 
+    // Valida el artículo y compara sus datos con el producto real.
+    // La consulta del producto se realiza una sola vez por artículo.
+    function validOrderItem(item) {
+      let product = get(
+        /databases/$(database)/documents/productos/$(item.id)
+      ).data;
+
+      return item is map
+        && item.keys().hasAll(["id", "nombre", "precio", "cantidad"])
+        && item.keys().hasOnly(["id", "nombre", "precio", "cantidad"])
+        && item.id is string
+        && item.id.size() > 0
+        && item.id.size() <= 1500
+        && !item.id.matches(".*\\/.*")
+        && item.nombre is string
+        && item.precio is number
+        && item.precio > 0
+        && item.precio <= 1000000
+        && item.cantidad is int
+        && item.cantidad >= 1
+        && item.cantidad <= 99
+        && product.nombre is string
+        && product.nombre == item.nombre
+        && product.precio is number
+        && product.precio == item.precio;
+    }
+
+    function validOrderProductAt(index) {
+      return request.resource.data.productos.size() <= index
+        || validOrderItem(request.resource.data.productos[index]);
+    }
+
+    function validOrderProducts() {
+      return request.resource.data.productos is list
+        && request.resource.data.productos.size() >= 1
+        && request.resource.data.productos.size() <= 10
+        && validOrderProductAt(0)
+        && validOrderProductAt(1)
+        && validOrderProductAt(2)
+        && validOrderProductAt(3)
+        && validOrderProductAt(4)
+        && validOrderProductAt(5)
+        && validOrderProductAt(6)
+        && validOrderProductAt(7)
+        && validOrderProductAt(8)
+        && validOrderProductAt(9);
+    }
+
+    function orderUnits() {
+      let items = request.resource.data.productos;
+
+      return (items.size() > 0 ? items[0].cantidad : 0)
+        + (items.size() > 1 ? items[1].cantidad : 0)
+        + (items.size() > 2 ? items[2].cantidad : 0)
+        + (items.size() > 3 ? items[3].cantidad : 0)
+        + (items.size() > 4 ? items[4].cantidad : 0)
+        + (items.size() > 5 ? items[5].cantidad : 0)
+        + (items.size() > 6 ? items[6].cantidad : 0)
+        + (items.size() > 7 ? items[7].cantidad : 0)
+        + (items.size() > 8 ? items[8].cantidad : 0)
+        + (items.size() > 9 ? items[9].cantidad : 0);
+    }
+
+    function calculatedOrderTotal() {
+      let items = request.resource.data.productos;
+
+      return (items.size() > 0 ? items[0].precio * items[0].cantidad : 0)
+        + (items.size() > 1 ? items[1].precio * items[1].cantidad : 0)
+        + (items.size() > 2 ? items[2].precio * items[2].cantidad : 0)
+        + (items.size() > 3 ? items[3].precio * items[3].cantidad : 0)
+        + (items.size() > 4 ? items[4].precio * items[4].cantidad : 0)
+        + (items.size() > 5 ? items[5].precio * items[5].cantidad : 0)
+        + (items.size() > 6 ? items[6].precio * items[6].cantidad : 0)
+        + (items.size() > 7 ? items[7].precio * items[7].cantidad : 0)
+        + (items.size() > 8 ? items[8].precio * items[8].cantidad : 0)
+        + (items.size() > 9 ? items[9].precio * items[9].cantidad : 0);
+    }
+
+    function validOrderCreate() {
+      return signedIn()
+        && request.resource.data.keys().hasAll([
+          "usuarioId",
+          "cliente",
+          "telefono",
+          "tipoEntrega",
+          "metodoPago",
+          "pagoEstado",
+          "productos",
+          "total",
+          "estado",
+          "creadoEn"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "usuarioId",
+          "cliente",
+          "telefono",
+          "tipoEntrega",
+          "metodoPago",
+          "pagoEstado",
+          "productos",
+          "total",
+          "estado",
+          "creadoEn"
+        ])
+        && request.resource.data.usuarioId == request.auth.uid
+        && request.resource.data.cliente is string
+        && request.resource.data.cliente.size() >= 1
+        && request.resource.data.cliente.size() <= 100
+        && request.resource.data.telefono is string
+        && request.resource.data.telefono.matches("^[0-9]{9}$")
+        && request.resource.data.tipoEntrega == "Recojo en tienda"
+        && request.resource.data.metodoPago in [
+          "Yape / Plin (coordinar por WhatsApp)",
+          "Efectivo contra entrega"
+        ]
+        && request.resource.data.pagoEstado == "Pendiente"
+        && request.resource.data.estado == "Recibido"
+        && request.resource.data.creadoEn == request.time
+        && request.resource.data.total is number
+        && request.resource.data.total > 0
+        && request.resource.data.total <= 10000000
+        && validOrderProducts()
+        && orderUnits() <= 99
+        && request.resource.data.total == calculatedOrderTotal();
+    }
+
+    function validAdminOrderTransition() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(["estado"])
+        && request.resource.data.diff(resource.data).affectedKeys().hasAny(["estado"])
+        && (
+          (
+            resource.data.estado == "Recibido"
+            && request.resource.data.estado in [
+              "En preparación",
+              "Cancelado"
+            ]
+          )
+          || (
+            resource.data.estado == "En preparación"
+            && request.resource.data.estado in [
+              "Listo para recojo",
+              "Cancelado"
+            ]
+          )
+          || (
+            resource.data.estado == "Listo para recojo"
+            && request.resource.data.estado in [
+              "Entregado",
+              "Cancelado"
+            ]
+          )
+        );
+    }
+
     match /usuarios/{userId} {
       allow create: if signedIn()
         && request.auth.uid == userId
-        && request.resource.data.rol == "cliente";
-      allow read: if signedIn() && request.auth.uid == userId;
+        && request.resource.data.keys().hasAll([
+          "nombre",
+          "email",
+          "rol",
+          "fechaCreacion"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "nombre",
+          "email",
+          "rol",
+          "fechaCreacion"
+        ])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() >= 1
+        && request.resource.data.nombre.size() <= 100
+        && request.resource.data.email is string
+        && request.resource.data.email.size() >= 3
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.rol == "cliente"
+        && request.resource.data.fechaCreacion == request.time;
+
+      allow read: if signedIn()
+        && request.auth.uid == userId;
+
       allow update: if signedIn()
         && request.auth.uid == userId
-        && request.resource.data.rol == resource.data.rol;
-      allow delete: if signedIn() && request.auth.uid == userId;
+        && request.resource.data.rol == resource.data.rol
+        && request.resource.data.fechaCreacion == resource.data.fechaCreacion
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "nombre",
+          "email"
+        ])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() >= 1
+        && request.resource.data.nombre.size() <= 100
+        && request.resource.data.email is string
+        && request.resource.data.email.size() >= 3
+        && request.resource.data.email.size() <= 254;
+
+      allow delete: if false;
     }
 
     match /productos/{productId} {
@@ -28,34 +218,39 @@ service cloud.firestore {
     }
 
     match /pedidos/{orderId} {
-      allow create: if request.resource.data.total is number
-        && request.resource.data.total > 0
-        && request.resource.data.productos is list
-        && request.resource.data.productos.size() > 0
-        && (isAdmin()
-          || (signedIn() && request.resource.data.usuarioId == request.auth.uid));
+      allow create: if validOrderCreate();
+
       allow read: if isAdmin()
-        || (signedIn() && resource.data.usuarioId == request.auth.uid);
-      allow update, delete: if isAdmin();
+        || (
+          signedIn()
+          && resource.data.usuarioId == request.auth.uid
+        );
+
+      allow update: if (
+        isAdmin()
+        && validAdminOrderTransition()
+      )
+      || (
+        signedIn()
+        && resource.data.usuarioId == request.auth.uid
+        && resource.data.estado == "Recibido"
+        && resource.data.creadoEn is timestamp
+        && request.time < resource.data.creadoEn + duration.value(15, "m")
+        && request.resource.data.estado == "Cancelado"
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "estado"
+        ])
+        && request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          "estado"
+        ])
+      );
+
+      allow delete: if isAdmin();
     }
 
     match /categorias/{categoryId} {
       allow read: if true;
       allow create, update, delete: if isAdmin();
-    }
-
-    match /contactos/{contactId} {
-      allow create: if request.resource.data.keys().hasAll(["nombre", "correo", "mensaje"])
-        && request.resource.data.nombre is string
-        && request.resource.data.nombre.size() > 0
-        && request.resource.data.nombre.size() <= 1000
-        && request.resource.data.correo is string
-        && request.resource.data.correo.size() > 0
-        && request.resource.data.correo.size() <= 1000
-        && request.resource.data.mensaje is string
-        && request.resource.data.mensaje.size() > 0
-        && request.resource.data.mensaje.size() <= 1000;
-      allow read, update, delete: if isAdmin();
     }
   }
 }

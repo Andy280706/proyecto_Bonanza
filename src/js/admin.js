@@ -1,7 +1,6 @@
 import { obtenerCategorias, crearCategoria, eliminarCategoria } from "./services/categoryService.js";
-import { obtenerProductos, crearProducto, eliminarProducto } from "./services/productService.js";
-import { obtenerContactos, eliminarContacto } from "./services/contactService.js";
-import { obtenerPedidos, actualizarEstadoPedido } from "./services/orderService.js";
+import { obtenerProductos, crearProducto, actualizarProducto, eliminarProducto } from "./services/productService.js";
+import { actualizarEstadoPedido, escucharPedidos } from "./services/orderService.js";
 import { escapeHTML } from "./utils/escapeHTML.js";
 import { Header, inicializarHeaderAuth } from "./components/Header.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -21,9 +20,9 @@ const selectCat = document.getElementById("prodCategoria");
 // Productos
 const formProd = document.getElementById("formProducto");
 const tablaProd = document.getElementById("tablaProductos");
+const buscarProductosAdmin = document.getElementById("buscarProductosAdmin");
+const filtroCategoriaProductos = document.getElementById("filtroCategoriaProductos");
 
-// Mensajes
-const tablaMsg = document.getElementById("tablaContactos");
 const adminFeedback = document.getElementById("adminFeedback");
 const siteHeader = document.getElementById("siteHeader");
 
@@ -103,8 +102,7 @@ async function cargarTodo() {
         await Promise.all([
             renderCategorias(),
             renderProductos(),
-            renderContactos(),
-            renderPedidos()
+            cargarPedidosTiempoReal()
         ]);
     } catch (error) {
         console.error("No se pudieron cargar los datos de administración:", error);
@@ -194,43 +192,97 @@ if (tablaCat) {
    ========================================================================== */
 async function renderProductos() {
     if (!tablaProd) return;
-    mostrarCarga(tablaProd, 5, "Cargando productos...");
+    mostrarCarga(tablaProd, 4, "Cargando productos...");
     const productos = await obtenerProductos();
+    const categorias = [...new Set(productos.map(producto => producto.categoria || "Sin categoría"))]
+        .sort((a, b) => a.localeCompare(b, "es"));
+    const categoriaSeleccionada = filtroCategoriaProductos?.value || "";
+    if (filtroCategoriaProductos) {
+        filtroCategoriaProductos.innerHTML = '<option value="">Todas las categorías</option>' +
+            categorias.map(categoria => `<option value="${escapeHTML(categoria)}">${escapeHTML(categoria)}</option>`).join("");
+        filtroCategoriaProductos.value = categorias.includes(categoriaSeleccionada) ? categoriaSeleccionada : "";
+    }
 
-    tablaProd.innerHTML = productos.length === 0
-        ? `<tr><td colspan="5" class="text-center text-muted py-3">No hay productos registrados.</td></tr>`
-        : productos.map(p => `
-            <tr>
-                <td><img src="${escapeHTML(p.imagen || 'https://via.placeholder.com/40')}" width="40" height="40" class="rounded object-fit-cover" alt="${escapeHTML(p.nombre)}" onerror="this.onerror=null;this.src='/img/logo.png';"></td>
-                <td class="fw-bold">${escapeHTML(p.nombre)}</td>
-                <td><span class="badge bg-secondary">${escapeHTML(p.categoria)}</span></td>
-                <td class="text-success fw-bold">S/ ${parseFloat(p.precio).toFixed(2)}</td>
-                <td class="text-center">
-                    <button data-id="${escapeHTML(p.id)}" class="btn btn-sm btn-danger del-prod">Eliminar</button>
-                </td>
-            </tr>
-        `).join('');
+    const termino = (buscarProductosAdmin?.value || "").trim().toLocaleLowerCase("es");
+    const productosFiltrados = productos.filter(producto => {
+        const categoria = producto.categoria || "Sin categoría";
+        return (!filtroCategoriaProductos?.value || categoria === filtroCategoriaProductos.value)
+            && (!termino || String(producto.nombre || "").toLocaleLowerCase("es").includes(termino));
+    });
+    const grupos = new Map();
+    productosFiltrados.forEach(producto => {
+        const categoria = producto.categoria || "Sin categoría";
+        if (!grupos.has(categoria)) grupos.set(categoria, []);
+        grupos.get(categoria).push(producto);
+    });
+
+    tablaProd.innerHTML = grupos.size === 0
+        ? `<tr><td colspan="4" class="text-center text-muted py-3">${productos.length ? "No hay productos que coincidan con el filtro." : "No hay productos registrados."}</td></tr>`
+        : [...grupos.entries()].sort(([a], [b]) => a.localeCompare(b, "es"))
+            .map(([categoria, productosCategoria]) => `
+                <tr class="table-success">
+                    <th colspan="4" scope="rowgroup">${escapeHTML(categoria)} <span class="badge text-bg-secondary">${productosCategoria.length} productos</span></th>
+                </tr>
+                ${productosCategoria.sort((a, b) => a.nombre.localeCompare(b.nombre, "es")).map(p => `
+                    <tr>
+                        <td><img src="${escapeHTML(p.imagen || '/img/logo.png')}" width="40" height="40" class="rounded object-fit-cover" alt="${escapeHTML(p.nombre)}"></td>
+                        <td class="fw-bold">${escapeHTML(p.nombre)}${p.descripcion ? `<div class="small text-muted fw-normal">${escapeHTML(p.descripcion)}</div>` : ""}</td>
+                        <td class="text-success fw-bold text-nowrap">S/ ${Number(p.precio).toFixed(2)}</td>
+                        <td class="text-center">
+                            <div class="d-flex flex-wrap justify-content-center gap-1">
+                                <button data-id="${escapeHTML(p.id)}" class="btn btn-sm btn-outline-primary edit-prod" title="Editar">Editar</button>
+                                <button data-id="${escapeHTML(p.id)}" class="btn btn-sm btn-outline-danger del-prod" title="Eliminar">Eliminar</button>
+                            </div>
+                        </td>
+                    </tr>
+                `).join("")}
+            `).join("");
 }
+
+buscarProductosAdmin?.addEventListener("input", renderProductos);
+filtroCategoriaProductos?.addEventListener("change", renderProductos);
 
 if (formProd) {
     formProd.addEventListener("submit", async (e) => {
         e.preventDefault();
+        const nombreInput = document.getElementById("prodNombre");
         const inputPrecio = document.getElementById("prodPrecio");
         const precio = Number(inputPrecio.value);
+        const nombre = nombreInput.value.trim();
+        if (!nombre) {
+            nombreInput.setCustomValidity("El nombre del producto es obligatorio.");
+            nombreInput.reportValidity();
+            return;
+        }
+        nombreInput.setCustomValidity("");
         if (!Number.isFinite(precio) || precio <= 0) {
             inputPrecio.setCustomValidity("El precio debe ser un número mayor que 0.");
             inputPrecio.reportValidity();
             return;
         }
         inputPrecio.setCustomValidity("");
+        if (!selectCat?.value) {
+            selectCat?.setCustomValidity("Selecciona una categoría.");
+            selectCat?.reportValidity();
+            return;
+        }
+        selectCat.setCustomValidity("");
 
         try {
-            await crearProducto({
-                nombre: document.getElementById("prodNombre").value.trim(),
+            const productoId = document.getElementById("prodId").value;
+            const datos = {
+                nombre,
                 precio,
                 categoria: selectCat ? selectCat.value : "",
-                imagen: document.getElementById("prodImagen").value.trim()
-            });
+                imagen: document.getElementById("prodImagen").value.trim(),
+                descripcion: document.getElementById("prodDescripcion").value.trim()
+            };
+            if (productoId) {
+                await actualizarProducto(productoId, datos);
+                mostrarProductoModoRegistro();
+            } else {
+                await crearProducto(datos);
+            }
             formProd.reset();
             await renderProductos();
         } catch (error) {
@@ -239,10 +291,30 @@ if (formProd) {
         }
     });
     document.getElementById("prodPrecio").addEventListener("input", (e) => e.target.setCustomValidity(""));
+    document.getElementById("prodNombre").addEventListener("input", (e) => e.target.setCustomValidity(""));
+    selectCat?.addEventListener("change", () => selectCat.setCustomValidity(""));
 }
 
 if (tablaProd) {
     tablaProd.addEventListener("click", async (e) => {
+        const editar = e.target.closest(".edit-prod");
+        if (editar) {
+            const productos = await obtenerProductos();
+            const producto = productos.find(p => p.id === editar.dataset.id);
+            if (!producto) return;
+            document.getElementById("prodId").value = producto.id;
+            document.getElementById("prodNombre").value = producto.nombre || "";
+            document.getElementById("prodPrecio").value = producto.precio || "";
+            document.getElementById("prodImagen").value = producto.imagen || "";
+            document.getElementById("prodDescripcion").value = producto.descripcion || "";
+            if (selectCat) selectCat.value = producto.categoria || "";
+            document.querySelector("#formProducto .card-title").textContent = "Actualizar producto";
+            document.getElementById("btnGuardarProducto").textContent = "Guardar cambios";
+            document.getElementById("btnGuardarProducto").classList.replace("btn-success", "btn-primary");
+            document.getElementById("btnCancelarEdicionProducto").classList.remove("d-none");
+            formProd.scrollIntoView({ behavior: "smooth", block: "start" });
+            return;
+        }
         const boton = e.target.closest(".del-prod");
         if (boton) {
             solicitarConfirmacion("¿Eliminar este producto?", async () => {
@@ -253,100 +325,141 @@ if (tablaProd) {
     });
 }
 
-/* ==========================================================================
-   3. MÓDULO DE MENSAJES DE CLIENTES
-   ========================================================================== */
-async function renderContactos() {
-    if (!tablaMsg) return;
-    mostrarCarga(tablaMsg, 5, "Cargando mensajes...");
-    const contactos = await obtenerContactos();
-
-    tablaMsg.innerHTML = contactos.length === 0
-        ? `<tr><td colspan="5" class="text-center text-muted py-3">No hay mensajes registrados.</td></tr>`
-        : contactos.map(m => `
-            <tr>
-                <td class="small text-muted">${escapeHTML(m.fecha || '-')}</td>
-                <td class="fw-bold">${escapeHTML(m.nombre)}</td>
-                <td>${escapeHTML(m.correo)}</td>
-                <td>${escapeHTML(m.mensaje)}</td>
-                <td class="text-center">
-                    <button data-id="${escapeHTML(m.id)}" class="btn btn-sm btn-outline-danger del-msg">Eliminar</button>
-                </td>
-            </tr>
-        `).join('');
+function mostrarProductoModoRegistro() {
+    if (!formProd) return;
+    formProd.reset();
+    document.getElementById("prodId").value = "";
+    document.querySelector("#formProducto .card-title").textContent = "Nuevo Producto Lácteo";
+    const boton = document.getElementById("btnGuardarProducto");
+    boton.textContent = "Guardar Producto";
+    boton.classList.replace("btn-primary", "btn-success");
+    document.getElementById("btnCancelarEdicionProducto").classList.add("d-none");
 }
 
-if (tablaMsg) {
-    tablaMsg.addEventListener("click", async (e) => {
-        const boton = e.target.closest(".del-msg");
-        if (boton) {
-            solicitarConfirmacion("¿Eliminar este mensaje?", async () => {
-                await eliminarContacto(boton.dataset.id);
-                await renderContactos();
-            });
-        }
-    });
-}
+document.getElementById("btnCancelarEdicionProducto")?.addEventListener("click", mostrarProductoModoRegistro);
 
 /* ==========================================================================
-    4. MÓDULO DE PEDIDOS Y REPORTE DE VENTAS
+    3. MÓDULO DE PEDIDOS Y REPORTE DE VENTAS
     ========================================================================== */
 const tablaPedidos = document.getElementById("tablaPedidos");
-const estadosPedido = ["Recibido", "En preparación", "Listo para recojo", "En camino", "Entregado", "Cancelado"];
+let pedidosAdministracion = [];
+let filtroPedidos = "Todos";
+let unsubscribePedidos = null;
 
-async function renderPedidos() {
+function obtenerFechaPedido(fecha) {
+    if (fecha?.toDate) return fecha.toDate();
+    return new Date(fecha);
+}
+
+function etiquetaEstadoPedido(estado) {
+    const clases = {
+        "Recibido": "text-bg-secondary",
+        "En preparación": "text-bg-warning",
+        "Listo para recojo": "text-bg-info",
+        "Entregado": "text-bg-success",
+        "Cancelado": "text-bg-danger"
+    };
+    return `<span class="badge ${clases[estado] || "text-bg-secondary"}">${escapeHTML(estado || "Recibido")}</span>`;
+}
+
+function opcionesEstadoPedido(estadoActual) {
+    if (estadoActual === "Entregado" || estadoActual === "Cancelado") {
+        return `<option value="${escapeHTML(estadoActual)}" selected>${escapeHTML(estadoActual)}</option>`;
+    }
+    const siguientes = {
+        "Recibido": ["Recibido", "En preparación", "Cancelado"],
+        "En preparación": ["En preparación", "Listo para recojo", "Cancelado"],
+        "Listo para recojo": ["Listo para recojo", "Entregado", "Cancelado"]
+    };
+    return (siguientes[estadoActual] || [estadoActual])
+        .map(estado => `<option value="${escapeHTML(estado)}" ${estado === estadoActual ? "selected" : ""}>${escapeHTML(estado)}</option>`)
+        .join("");
+}
+
+function renderPedidos() {
     if (!tablaPedidos) return;
-    mostrarCarga(tablaPedidos, 7, "Cargando pedidos...");
-    const pedidos = await obtenerPedidos();
-    const totalSolicitado = pedidos.reduce((total, pedido) => total + Number(pedido.total || 0), 0);
-    const pendientes = pedidos.filter(pedido => pedido.pagoEstado === "Pendiente").length;
+    const pedidosFiltrados = filtroPedidos === "Todos"
+        ? pedidosAdministracion
+        : pedidosAdministracion.filter(pedido => pedido.estado === filtroPedidos);
+    const totalSolicitado = pedidosAdministracion.reduce((total, pedido) => total + Number(pedido.total || 0), 0);
+    const pendientes = pedidosAdministracion.filter(pedido => !["Entregado", "Cancelado"].includes(pedido.estado)).length;
+    const entregados = pedidosAdministracion.filter(pedido => pedido.estado === "Entregado").length;
 
-    document.getElementById("resumenPedidos").textContent = pedidos.length;
+    document.getElementById("resumenPedidos").textContent = pedidosAdministracion.length;
     document.getElementById("resumenIngresos").textContent = `S/ ${totalSolicitado.toFixed(2)}`;
     document.getElementById("resumenPendientes").textContent = pendientes;
+    document.getElementById("resumenEntregados")?.replaceChildren(document.createTextNode(entregados));
 
-    tablaPedidos.innerHTML = pedidos.length === 0
-        ? '<tr><td colspan="7" class="text-center text-muted py-4">Aún no hay pedidos registrados.</td></tr>'
-        : pedidos.map(pedido => {
+    tablaPedidos.innerHTML = pedidosFiltrados.length === 0
+        ? '<tr><td colspan="8" class="text-center text-muted py-4">Aún no hay pedidos registrados.</td></tr>'
+        : pedidosFiltrados.map(pedido => {
             const productos = (pedido.productos || []).map(item =>
                 `${escapeHTML(item.cantidad)} x ${escapeHTML(item.nombre)}`
             ).join("<br>");
-            const fecha = pedido.creadoEn ? new Date(pedido.creadoEn).toLocaleString("es-PE") : "-";
-            const estados = estadosPedido.map(estado => `
-                <option value="${escapeHTML(estado)}" ${pedido.estado === estado ? "selected" : ""}>${escapeHTML(estado)}</option>
-            `).join("");
-
+            const fecha = obtenerFechaPedido(pedido.creadoEn);
+            const fechaTexto = Number.isNaN(fecha.getTime()) ? "-" : fecha.toLocaleString("es-PE");
+            const estado = pedido.estado || "Recibido";
+            const estadoBloqueado = estado === "Entregado" || estado === "Cancelado"
+                || !["Recibido", "En preparación", "Listo para recojo"].includes(estado);
             return `
                 <tr>
-                    <td class="small">${escapeHTML(fecha)}</td>
+                    <td><span class="fw-bold small">${escapeHTML(pedido.id)}</span></td>
+                    <td class="small">${escapeHTML(fechaTexto)}</td>
                     <td><strong>${escapeHTML(pedido.cliente)}</strong><br><small>${escapeHTML(pedido.telefono)}</small></td>
-                    <td>${escapeHTML(pedido.tipoEntrega)}${pedido.direccion ? `<br><small>${escapeHTML(pedido.direccion)}, ${escapeHTML(pedido.distrito)}</small>` : ""}</td>
-                    <td>${productos}</td>
+                    <td>${escapeHTML(pedido.tipoEntrega || "Recojo en tienda")}</td>
+                    <td>${productos || "-"}</td>
                     <td class="fw-bold text-success">S/ ${Number(pedido.total || 0).toFixed(2)}</td>
-                    <td>${escapeHTML(pedido.metodoPago)}<br><small class="text-muted">${escapeHTML(pedido.pagoEstado)}</small></td>
+                    <td>${escapeHTML(pedido.metodoPago || "-")}<br><small class="text-muted">${escapeHTML(pedido.pagoEstado || "Pendiente")}</small></td>
                     <td>
-                        <select class="form-select form-select-sm estado-pedido" data-id="${escapeHTML(pedido.id)}" aria-label="Estado del pedido">
-                            ${estados}
+                        <select class="form-select form-select-sm estado-pedido" data-id="${escapeHTML(pedido.id)}" data-estado="${escapeHTML(estado)}" aria-label="Estado del pedido" ${estadoBloqueado ? "disabled" : ""}>
+                            ${opcionesEstadoPedido(estado)}
                         </select>
+                        ${estadoBloqueado ? etiquetaEstadoPedido(estado) : ""}
                     </td>
                 </tr>`;
         }).join("");
+}
+
+async function cargarPedidosTiempoReal() {
+    if (!tablaPedidos) return;
+    mostrarCarga(tablaPedidos, 8, "Cargando pedidos...");
+    if (unsubscribePedidos) unsubscribePedidos();
+    unsubscribePedidos = escucharPedidos(
+        snapshot => {
+            pedidosAdministracion = snapshot.docs.map(documento => ({
+                ...documento.data(),
+                id: documento.id
+            })).sort((a, b) => obtenerFechaPedido(b.creadoEn).getTime() - obtenerFechaPedido(a.creadoEn).getTime());
+            renderPedidos();
+        },
+        error => {
+            console.error("No se pudieron escuchar los pedidos:", error);
+            mostrarError("No se pudieron actualizar los pedidos en tiempo real.");
+        }
+    );
 }
 
 if (tablaPedidos) {
     tablaPedidos.addEventListener("change", async event => {
         const selector = event.target.closest(".estado-pedido");
         if (!selector) return;
+        const estadoAnterior = selector.dataset.estado;
+        const nuevoEstado = selector.value;
         try {
-            await actualizarEstadoPedido(selector.dataset.id, selector.value);
+            await actualizarEstadoPedido(selector.dataset.id, nuevoEstado);
         } catch (error) {
             console.error("No se pudo actualizar el pedido:", error);
             mostrarError("No se pudo actualizar el estado del pedido.");
-            try {
-                await renderPedidos();
-            } catch (renderError) {
-                console.error("No se pudo volver a cargar la lista de pedidos:", renderError);
-            }
+            selector.value = estadoAnterior;
         }
+    });
+
+    document.getElementById("filtrosPedidos")?.addEventListener("click", event => {
+        const boton = event.target.closest("[data-filtro]");
+        if (!boton) return;
+        filtroPedidos = boton.dataset.filtro;
+        document.querySelectorAll("#filtrosPedidos [data-filtro]").forEach(b => b.classList.remove("active"));
+        boton.classList.add("active");
+        renderPedidos();
     });
 }

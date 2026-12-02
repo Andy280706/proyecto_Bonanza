@@ -1,5 +1,6 @@
 import { cartService } from '../services/cartService.js';
 import { crearPedido } from '../services/orderService.js';
+import { obtenerProductosPorIds } from '../services/productService.js';
 import { formatCurrency } from '../utils/formatCurrency.js';
 import { escapeHTML } from '../utils/escapeHTML.js';
 import { Header, inicializarHeaderAuth } from "../components/Header.js";
@@ -10,6 +11,7 @@ import { auth } from "../firebase/config.js";
 export class CartView {
     constructor() {
         this.app = document.getElementById("app");
+        this.pedidoEnviando = false;
     }
 
     init() {
@@ -30,8 +32,6 @@ export class CartView {
         this.formCheckout = document.getElementById("formCheckoutPage");
         this.checkoutFeedback = document.getElementById("checkoutFeedback");
         this.checkoutButton = document.getElementById("btnContinuarCompra");
-        this.tipoEntrega = document.getElementById("tipoEntrega");
-        this.datosDomicilio = document.getElementById("datosDomicilio");
 
         // 3. Cargar datos y listeners
         this.render();
@@ -90,7 +90,7 @@ export class CartView {
                     <div class="modal-content border-0 shadow">
                         <div class="modal-header bg-primary text-white">
                             <h5 class="modal-title" id="modalPagoLabel">
-                                <i class="bi bi-lock-fill me-2"></i>Formulario de Pago y Envío
+                                <i class="bi bi-lock-fill me-2"></i>                                Formulario de Pago y Recojo
                             </h5>
                             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
@@ -99,33 +99,19 @@ export class CartView {
                                 <h6 class="text-secondary border-bottom pb-2 mb-3 fw-bold">Datos del cliente</h6>
                                 <div class="mb-3">
                                     <label for="nombreCliente" class="form-label">Nombre Completo</label>
-                                    <input type="text" class="form-control" id="nombreCliente" name="nombreCliente" placeholder="Ej. Juan Pérez" required>
+                                    <input type="text" class="form-control" id="nombreCliente" name="nombreCliente" maxlength="100" autocomplete="name" placeholder="Ej. Juan Pérez" required>
                                 </div>
                                 <div class="row">
                                     <div class="col-md-6 mb-3">
                                         <label for="telefonoCliente" class="form-label">Teléfono / WhatsApp</label>
-                                        <input type="tel" class="form-control" id="telefonoCliente" name="telefonoCliente" placeholder="987654321" inputmode="numeric" minlength="9" maxlength="9" pattern="[0-9]{9}" title="Ingresa un número de 9 dígitos" required>
+                                        <input type="tel" class="form-control" id="telefonoCliente" name="telefonoCliente" placeholder="987654321" inputmode="numeric" minlength="9" maxlength="9" pattern="[0-9]{9}" title="Ingresa un número peruano de 9 dígitos" required>
                                     </div>
                                 </div>
-                                <h6 class="text-secondary border-bottom pb-2 mb-3 mt-2 fw-bold">Entrega</h6>
-                                <div class="mb-3">
-                                    <label for="tipoEntrega" class="form-label">Modalidad</label>
-                                    <select class="form-select" id="tipoEntrega" name="tipoEntrega" required>
-                                        <option value="Recojo en tienda">Recojo en tienda</option>
-                                        <option value="Entrega a domicilio">Entrega a domicilio</option>
-                                    </select>
+                                <h6 class="text-secondary border-bottom pb-2 mb-3 mt-2 fw-bold">Modalidad de entrega</h6>
+                                <div class="alert alert-success d-flex align-items-center mb-3">
+                                    <i class="bi bi-shop fs-4 me-3"></i>
+                                    <div><strong>Recojo en tienda</strong><br><small>Recogerás tu pedido directamente en Lácteos Bonanza.</small></div>
                                 </div>
-                                <div id="datosDomicilio" class="d-none">
-                                    <div class="mb-3">
-                                        <label for="distritoCliente" class="form-label">Distrito</label>
-                                        <input type="text" class="form-control" id="distritoCliente" name="distrito" placeholder="Ej. Apata / Huancayo">
-                                    </div>
-                                    <div class="mb-3">
-                                        <label for="direccionCliente" class="form-label">Dirección de Entrega</label>
-                                        <input type="text" class="form-control" id="direccionCliente" name="direccion" placeholder="Av. Principal 123">
-                                    </div>
-                                </div>
-
                                 <h6 class="text-secondary border-bottom pb-2 mb-3 mt-4 fw-bold">Método de Pago Preferido</h6>
                                 <div class="form-check mb-2">
                                     <input class="form-check-input" type="radio" name="metodoPago" id="pagoYape" value="Yape / Plin (coordinar por WhatsApp)" checked>
@@ -153,9 +139,10 @@ export class CartView {
 
     render() {
         const cart = cartService.getCart();
-        const cantidadesValidas = cart.every(item =>
-            Number.isSafeInteger(item.cantidad) && item.cantidad > 0
-        );
+        const cantidadesValidas = cart.length <= 10 && cart.every(item =>
+            typeof item.id === "string" && item.id.length > 0 && !item.id.includes("/")
+            && Number.isSafeInteger(item.cantidad) && item.cantidad > 0 && item.cantidad <= 99
+        ) && cart.reduce((total, item) => total + item.cantidad, 0) <= 99;
         const { totalDinero, totalItems } = cantidadesValidas
             ? cartService.getTotals()
             : { totalDinero: 0, totalItems: 0 };
@@ -167,7 +154,7 @@ export class CartView {
             if (!cantidadesValidas) {
                 const warning = document.createElement("div");
                 warning.className = "alert alert-warning cart-cantidad-warning";
-                warning.textContent = "El carrito contiene cantidades inválidas. Elimina los productos afectados antes de continuar.";
+                warning.textContent = "El carrito supera los límites permitidos o contiene datos inválidos. Reduce los productos para continuar (máximo 10 productos y 99 unidades).";
                 this.checkoutFeedback.append(warning);
             }
         }
@@ -222,7 +209,7 @@ export class CartView {
                         <div class="input-group input-group-sm justify-content-md-center justify-content-end" style="max-width: 120px; margin-left: auto; margin-right: auto;">
                             <button class="btn btn-outline-secondary btn-cambiar-cant" data-index="${index}" data-cambio="-1" ${cantidadValida ? "" : "disabled"}>-</button>
                             <input type="text" class="form-control text-center bg-white" value="${cantidadHTML}" readonly style="max-width: 40px;">
-                            <button class="btn btn-outline-secondary btn-cambiar-cant" data-index="${index}" data-cambio="1" ${cantidadValida ? "" : "disabled"}>+</button>
+                            <button class="btn btn-outline-secondary btn-cambiar-cant" data-index="${index}" data-cambio="1" ${cantidadValida && item.cantidad < 99 ? "" : "disabled"}>+</button>
                         </div>
                     </div>
                 </div>
@@ -258,31 +245,30 @@ export class CartView {
         }
 
         if (this.formCheckout) {
-            this.tipoEntrega?.addEventListener("change", () => this.actualizarCamposEntrega());
-            this.actualizarCamposEntrega();
             const telefonoInput = document.getElementById("telefonoCliente");
+            const nombreInput = document.getElementById("nombreCliente");
             telefonoInput?.addEventListener("input", () => telefonoInput.setCustomValidity(""));
 
             this.formCheckout.addEventListener("submit", async (e) => {
                 e.preventDefault();
+                if (this.pedidoEnviando) return;
                 const cart = cartService.getCart();
-                if (cart.length === 0) return;
-                if (!cart.every(item =>
-                    Number.isSafeInteger(item.cantidad) && item.cantidad > 0
-                )) {
+                if (cart.length === 0 || cart.length > 10
+                    || cart.reduce((total, item) => total + Number(item.cantidad), 0) > 99) {
                     if (this.checkoutFeedback) {
-                        this.checkoutFeedback.textContent = "El carrito contiene cantidades inválidas. Elimina los productos afectados antes de continuar.";
+                        this.checkoutFeedback.textContent = "El pedido debe contener entre 1 y 10 productos y no superar 99 unidades.";
                     }
                     return;
                 }
-                await this.authReady;
-                const user = auth.currentUser;
-                if (!user) {
-                    alert("Debes iniciar sesión para finalizar tu compra");
-                    window.location.href = "./login.html";
+                if (!cart.every(item =>
+                    typeof item.id === "string" && item.id.length > 0 && item.id.length <= 1500 && !item.id.includes("/")
+                    && Number.isSafeInteger(item.cantidad) && item.cantidad > 0 && item.cantidad <= 99
+                )) {
+                    if (this.checkoutFeedback) {
+                        this.checkoutFeedback.textContent = "El carrito contiene productos o cantidades inválidas. Corrige el carrito antes de continuar.";
+                    }
                     return;
                 }
-
                 const formData = new FormData(this.formCheckout);
                 const telefono = String(formData.get("telefonoCliente")).trim();
                 if (!/^\d{9}$/.test(telefono)) {
@@ -291,43 +277,79 @@ export class CartView {
                     return;
                 }
                 telefonoInput?.setCustomValidity("");
-                const metodoPago = formData.get("metodoPago");
-                const pedido = {
-                    usuarioId: user.uid,
-                    cliente: String(formData.get("nombreCliente")).trim(),
-                    telefono,
-                    tipoEntrega: String(formData.get("tipoEntrega")),
-                    distrito: String(formData.get("distrito") || "").trim(),
-                    direccion: String(formData.get("direccion") || "").trim(),
-                    metodoPago: String(metodoPago),
-                    pagoEstado: "Pendiente",
-                    productos: cart.map(item => ({
-                        id: item.id,
-                        nombre: item.nombre,
-                        precio: Number(item.precio),
-                        cantidad: Number(item.cantidad)
-                    })),
-                    total: cart.reduce((sum, item) => sum + Number(item.precio) * Number(item.cantidad), 0)
-                };
+                const cliente = String(formData.get("nombreCliente") || "").trim();
+                if (!cliente || cliente.length > 100) {
+                    nombreInput?.setCustomValidity("Ingresa tu nombre (máximo 100 caracteres).");
+                    nombreInput?.reportValidity();
+                    return;
+                }
+                nombreInput?.setCustomValidity("");
+                const metodoPago = String(formData.get("metodoPago") || "");
+                const metodosPagoPermitidos = [
+                    "Yape / Plin (coordinar por WhatsApp)",
+                    "Efectivo contra entrega"
+                ];
+                if (!metodosPagoPermitidos.includes(metodoPago)) {
+                    if (this.checkoutFeedback) this.checkoutFeedback.textContent = "Selecciona un método de pago válido.";
+                    return;
+                }
 
                 const submitButton = this.formCheckout.querySelector('[type="submit"]');
+                this.pedidoEnviando = true;
                 if (submitButton) submitButton.disabled = true;
-
                 try {
+                    await this.authReady;
+                    const user = auth.currentUser;
+                    if (!user) {
+                        alert("Debes iniciar sesión para finalizar tu compra");
+                        window.location.href = "./login.html";
+                        return;
+                    }
+
+                    const productosActuales = await obtenerProductosPorIds(cart.map(item => item.id));
+                    if (productosActuales.some(producto => !producto)) {
+                        throw new Error("Un producto del carrito ya no está disponible.");
+                    }
+                    const productos = cart.map((item, index) => {
+                        const producto = productosActuales[index];
+                        const precio = Number(producto.precio);
+                        if (!Number.isFinite(precio) || precio <= 0 || precio > 1000000
+                            || !producto.nombre || producto.nombre.length > 200) {
+                            throw new Error("Un producto del carrito contiene datos inválidos.");
+                        }
+                        return {
+                            id: producto.id,
+                            nombre: producto.nombre,
+                            precio,
+                            cantidad: item.cantidad
+                        };
+                    });
+                    const total = productos.reduce((sum, item) => sum + item.precio * item.cantidad, 0);
+                    if (!Number.isFinite(total) || total <= 0 || total > 10000000) {
+                        throw new Error("El total del pedido está fuera del rango permitido.");
+                    }
+                    const pedido = {
+                        usuarioId: user.uid,
+                        cliente,
+                        telefono,
+                        tipoEntrega: "Recojo en tienda",
+                        metodoPago,
+                        pagoEstado: "Pendiente",
+                        productos,
+                        total
+                    };
                     const pedidoId = await crearPedido(pedido);
                     const mensaje = [
                         `Hola, quiero coordinar el pedido ${pedidoId} de Bonanza.`,
                         ...pedido.productos.map(item => `${item.cantidad} x ${item.nombre} - ${formatCurrency(item.precio * item.cantidad)}`),
                         `Total: ${formatCurrency(pedido.total)}`,
-                        `Entrega: ${pedido.tipoEntrega}`,
-                        pedido.direccion ? `Dirección: ${pedido.direccion}, ${pedido.distrito}` : "",
+                        `Modalidad: ${pedido.tipoEntrega}`,
                         `Pago preferido: ${pedido.metodoPago} (pendiente de coordinación)`
                     ].filter(Boolean).join("\n");
 
                     cartService.clearCart();
                     this.render();
                     this.formCheckout.reset();
-                    this.actualizarCamposEntrega();
 
                     const modalElem = document.getElementById("modalPago");
                     if (modalElem) {
@@ -348,21 +370,17 @@ export class CartView {
                 } catch (error) {
                     console.error("No se pudo registrar el pedido:", error);
                     if (this.checkoutFeedback) {
-                        this.checkoutFeedback.innerHTML = '<div class="alert alert-danger">No se pudo registrar el pedido. Inténtalo nuevamente.</div>';
+                        const mensaje = error.message === "Un producto del carrito ya no está disponible."
+                            ? error.message
+                            : "No se pudo registrar el pedido. Verifica los datos e inténtalo nuevamente.";
+                        this.checkoutFeedback.innerHTML = `<div class="alert alert-danger">${escapeHTML(mensaje)}</div>`;
                     }
                 } finally {
+                    this.pedidoEnviando = false;
                     if (submitButton) submitButton.disabled = false;
                 }
             });
         }
     }
 
-    actualizarCamposEntrega() {
-        if (!this.tipoEntrega || !this.datosDomicilio) return;
-        const requiereDomicilio = this.tipoEntrega.value === "Entrega a domicilio";
-        this.datosDomicilio.classList.toggle("d-none", !requiereDomicilio);
-        this.datosDomicilio.querySelectorAll("input").forEach(input => {
-            input.required = requiereDomicilio;
-        });
-    }
 }

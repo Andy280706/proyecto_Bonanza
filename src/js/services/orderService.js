@@ -4,8 +4,12 @@ import { COLECCIONES } from "../utils/constants.js";
 import {
     collection,
     getDocs,
+    doc,
+    onSnapshot,
     query,
-    where
+    where,
+    serverTimestamp,
+    updateDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 export const obtenerPedidos = async () => {
@@ -33,8 +37,22 @@ export const obtenerPedidosPorUsuario = async (uid) => {
 export const crearPedido = (pedido) => createItem(COLECCIONES.PEDIDOS, {
     ...pedido,
     estado: "Recibido",
-    creadoEn: new Date().toISOString()
+    creadoEn: serverTimestamp()
 });
 
 export const actualizarEstadoPedido = (id, estado) =>
     updateItem(COLECCIONES.PEDIDOS, id, { estado });
+
+export const cancelarPedidoCliente = (id) =>
+    updateDoc(doc(db, COLECCIONES.PEDIDOS, id), { estado: "Cancelado" });
+
+export const escucharPedidos = (callback, errorCallback) =>
+    onSnapshot(collection(db, COLECCIONES.PEDIDOS), callback, errorCallback);
+
+export const escucharPedidosPorUsuario = (uid, callback, errorCallback) => {
+    const consulta = query(
+        collection(db, COLECCIONES.PEDIDOS),
+        where("usuarioId", "==", uid)
+    );
+    return onSnapshot(consulta, callback, errorCallback);
+};
