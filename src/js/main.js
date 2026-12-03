@@ -20,7 +20,6 @@ async function renderApp() {
         ${Footer()}
     `;
     inicializarHeaderAuth();
-    actualizarContadorCarrito();
 
     try {
         let viewHTML = "";
