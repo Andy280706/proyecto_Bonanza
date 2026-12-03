@@ -178,7 +178,7 @@ export class CartView {
                 ? `<img src="${imagenSrc}" alt="${escapeHTML(item.nombre)}" class="img-fluid rounded" style="max-height: 100%; max-width: 100%; object-fit: contain;" onerror="this.onerror=null;this.src='/img/logo.png';">`
                 : `<i class="bi bi-box-seam text-secondary fs-3"></i>`;
 
-            const precioFormateado = formatCurrency(item.precio);
+            const precioFormateado = formatCurrency(Number(item.precio) * item.cantidad);
             const cantidadValida = Number.isSafeInteger(item.cantidad) && item.cantidad > 0;
             const cantidadHTML = escapeHTML(cantidadValida ? item.cantidad : "");
 
@@ -200,7 +200,7 @@ export class CartView {
                     </div>
                     
                     <div class="col-md-3 col-6 text-md-center">
-                        <span class="text-muted small d-block d-md-none">Precio unitario:</span>
+                        <span class="text-muted small d-block d-md-none">Subtotal:</span>
                         <span class="fw-bold">${precioFormateado}</span>
                     </div>
 

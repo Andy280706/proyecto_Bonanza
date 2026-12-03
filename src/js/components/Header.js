@@ -1,6 +1,14 @@
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { auth } from "../firebase/config.js";
 import { obtenerPerfilUsuario } from "../services/authService.js";
+import { cartService } from "../services/cartService.js";
+
+function actualizarContadorCarrito() {
+    const { totalItems } = cartService.getTotals();
+    document.querySelectorAll("[data-cart-count]").forEach(badge => {
+        badge.textContent = totalItems;
+    });
+}
 
 export function Header() {
     const path = window.location.pathname;
@@ -62,6 +70,10 @@ export function Header() {
 }
 
 export function inicializarHeaderAuth() {
+    actualizarContadorCarrito();
+    window.removeEventListener("bonanza:cart-updated", actualizarContadorCarrito);
+    window.addEventListener("bonanza:cart-updated", actualizarContadorCarrito);
+
     const pedidosNavItem = document.getElementById("pedidosNavItem");
     const adminNavItem = document.getElementById("adminNavItem");
     const loginNavItem = document.getElementById("loginNavItem");

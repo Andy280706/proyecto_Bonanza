@@ -381,7 +381,9 @@ function renderPedidos() {
     const pedidosFiltrados = filtroPedidos === "Todos"
         ? pedidosAdministracion
         : pedidosAdministracion.filter(pedido => pedido.estado === filtroPedidos);
-    const totalSolicitado = pedidosAdministracion.reduce((total, pedido) => total + Number(pedido.total || 0), 0);
+    const totalSolicitado = pedidosAdministracion
+        .filter(pedido => pedido.estado !== "Cancelado")
+        .reduce((total, pedido) => total + Number(pedido.total || 0), 0);
     const pendientes = pedidosAdministracion.filter(pedido => !["Entregado", "Cancelado"].includes(pedido.estado)).length;
     const entregados = pedidosAdministracion.filter(pedido => pedido.estado === "Entregado").length;
 
