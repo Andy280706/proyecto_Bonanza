@@ -101,11 +101,40 @@ h1, h2, h3, h4, h5, h6,
     min-height: 100vh;
     display: flex;
     align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: none;
+    padding: 2rem 5%;
+    box-sizing: border-box;
 }
 
 .login-card {
+    flex: 0 1 380px;
+    width: 100%;
+    max-width: 420px;
+    min-width: 0;
     border-radius: 18px;
     box-shadow: 0 18px 45px rgba(33, 37, 41, 0.12) !important;
+}
+
+.login-card .card-body,
+.login-card .text-center,
+.login-card p,
+.login-card label {
+    min-width: 0;
+}
+
+.login-card input {
+    min-width: 0;
+}
+
+.login-card #email,
+.login-card .input-group {
+    width: 100%;
+}
+
+.login-card .btn[type="submit"] {
+    white-space: nowrap;
 }
 
 .login-logo {
