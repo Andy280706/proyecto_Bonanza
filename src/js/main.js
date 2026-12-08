@@ -8,7 +8,9 @@ async function renderApp() {
     const app = document.getElementById("app");
     if (!app) return;
 
-    const path = window.location.pathname;
+    const path = window.location.pathname; 
+    
+
     app.innerHTML = `
         ${Header()}
         <main>
